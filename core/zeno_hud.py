@@ -13,13 +13,14 @@ from collections import deque
 
 try:
     from core.lipsync import LipSync, fallback as _lip_fallback
-    from core import mouthwarp
+    from core import mouthwarp, faceanim
 except Exception:  # seedha chalao to bhi kaam kare
     from lipsync import LipSync, fallback as _lip_fallback
-    import mouthwarp
+    import mouthwarp, faceanim
 
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
+                         QPainterPath, QPen, QPixmap)
 import os
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
                              QSizePolicy, QVBoxLayout, QWidget)
@@ -39,6 +40,7 @@ class _Silhouette(QWidget):
         self._lip_current = None
         self._mouth_open = 0.0
         self._mouth_wide = 0.0
+        self._last_mouth_t = 0.0
         _img = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zeno.jpg")
         self._pix = QPixmap(_img) if os.path.exists(_img) else None
         self.setMinimumSize(220, 240)  # center panel min window par ~332 chaura hota hai; 320 min se clip hota tha
@@ -116,57 +118,70 @@ class _Silhouette(QWidget):
 
     def _draw_mouth(self, p, dx, dy, dw, dh):
         """Asal honth hi hilte hain: neeche-honth/jabde ke asal pixels
-        grid cells me warp hokar neeche jate hain, beech me halka andhera
-        munh khulta hai. Alag lip/overlay nahi; band me asal image."""
+        bareek cells me warp hokar neeche jate hain, beech me naram
+        andhera munh khulta hai. v8.5: seam falloff smoothstep (rekha/
+        kone nahi phat-te), time-based easing (jhatka nahi), cavity
+        warp ke baad parat-dar-parat naram. Band me asal image."""
         t_open, t_wide = self._mouth_target()
-        k = 0.55 if t_open > self._mouth_open else 0.42
-        self._mouth_open += (t_open - self._mouth_open) * k
-        self._mouth_wide += (t_wide - self._mouth_wide) * 0.45
+        now = time.time()
+        dt = 0.05 if not self._last_mouth_t else now - self._last_mouth_t
+        self._last_mouth_t = now
+        self._mouth_open = mouthwarp.smooth(self._mouth_open, t_open, dt)
+        self._mouth_wide = mouthwarp.smooth(self._mouth_wide, t_wide, dt)
         o = max(0.0, min(0.88, self._mouth_open))
-        if o < 0.03 or self._pix is None:
+        if self._pix is None:
             return
-        mx = dx + mouthwarp.MOUTH_X * dw
-        seam = dy + mouthwarp.SEAM_Y * dh
-        mw = mouthwarp.MOUTH_W * dw
-        drop = o * mouthwarp.MAX_DROP * dh
-        # munh ke andar ka andhera — sirf asal honthon ke beech
-        half = mw * 0.405 * (1 + 0.08 * self._mouth_wide)
-        cavity = QPainterPath()
-        for i in range(25):
-            t = i / 24
-            x = mx - half + 2 * half * t
-            y = seam - (1 - math.sin(math.pi * t)) * 0.007 * dh
-            cavity.moveTo(x, y) if i == 0 else cavity.lineTo(x, y)
-        for i in range(24, -1, -1):
-            t = i / 24
-            x = mx - half + 2 * half * t
-            y = seam + drop * 0.92 * (math.sin(math.pi * t) ** 0.75)
-            cavity.lineTo(x, y)
-        cavity.closeSubpath()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(8, 30, 44, 200))
-        p.drawPath(cavity)
-        # asal neeche-honth/jabde ke pixels warp karo (chhote grid cells)
+        blink = faceanim.blink_amount(now)
+        brow = faceanim.brow_amount(now, self.state == "SPEAKING",
+                                    self.state == "LISTENING")
+        smile = faceanim.smile_amount(now, self.state == "SPEAKING")
+        # asal neeche-honth/jabde ke pixels warp karo (bareek cells, overlap)
         bw, bh = self._pix.width(), self._pix.height()
-        step_x, step_y = 0.011, 0.005
-        fy = mouthwarp.SEAM_Y
+        step_x, step_y = 0.007, 0.0035
+        fy = 0.42  # bhaunh/aankh se thuddi tak jeevant chehra warp
         while fy < 0.905:
             fx = 0.30
             while fx < 0.71:
                 cx_f, cy_f = fx + step_x / 2, fy + step_y / 2
-                ddy = mouthwarp.dy_frac(cx_f, cy_f, o) * dh
-                ddx = mouthwarp.dx_frac(cx_f, cy_f, self._mouth_wide) * dw
-                if abs(ddy) >= 0.15 or abs(ddx) >= 0.15:
+                ddy = (mouthwarp.dy_frac(cx_f, cy_f, o)
+                       + faceanim.dy_frac(cx_f, cy_f, blink, brow, smile)) * dh
+                ddx = (mouthwarp.dx_frac(cx_f, cy_f, self._mouth_wide)
+                       + faceanim.dx_frac(cx_f, cy_f, smile)) * dw
+                if abs(ddy) >= 0.08 or abs(ddx) >= 0.08:
                     stretch = (mouthwarp.dy_frac(cx_f, fy + step_y, o)
                                - mouthwarp.dy_frac(cx_f, fy, o)) * dh
                     src = QRectF(fx * bw, fy * bh, step_x * bw + 1,
                                  step_y * bh + 1)
                     dst = QRectF(dx + fx * dw + ddx, dy + fy * dh + ddy,
-                                 step_x * dw + 1,
-                                 step_y * dh + stretch + 1)
+                                 step_x * dw + 1.5,
+                                 step_y * dh + stretch + 1.5)
                     p.drawPixmap(dst, self._pix, src)
                 fx += step_x
             fy += step_y
+        if o < 0.03:
+            return  # band munh: cavity nahi, chehra jeevant
+        # munh ka andhera: kone se andar, naram paratein, halka teal
+        mx = dx + mouthwarp.MOUTH_X * dw
+        mw = mouthwarp.MOUTH_W * dw
+        half = mw * mouthwarp.CAVITY_HALF * (1 + 0.08 * self._mouth_wide)
+        p.setPen(Qt.PenStyle.NoPen)
+        for layer in range(3):
+            grow = 1 + layer * 0.06
+            cavity = QPainterPath()
+            for i in range(33):
+                t = i / 32
+                x = mx - half * grow + 2 * half * grow * t
+                y = dy + mouthwarp.cavity_top_y(t) * dh - layer * 0.8
+                cavity.moveTo(x, y) if i == 0 else cavity.lineTo(x, y)
+            for i in range(32, -1, -1):
+                t = i / 32
+                x = mx - half * grow + 2 * half * grow * t
+                y = dy + mouthwarp.cavity_bottom_y(t, o) * dh + layer * 0.8
+                cavity.lineTo(x, y)
+            cavity.closeSubpath()
+            alpha = int((150 if layer == 0 else 45) * min(1.0, o / 0.7))
+            p.setBrush(QColor(18, 52, 68, alpha))
+            p.drawPath(cavity)
 
     def paintEvent(self, _ev):
         p = QPainter(self)
@@ -175,17 +190,31 @@ class _Silhouette(QWidget):
         p.fillRect(self.rect(), QColor("#010a14"))
         if self._pix is not None and not self._pix.isNull():
             # Asal Zeno image: center-crop, chehra upar-center
-            breathe_i = math.sin(self._t * 1.4) * 3
             pw, ph = self._pix.width(), self._pix.height()
-            scale = w / pw * 1.02
+            scale = w / pw * 1.02 * faceanim.breath_scale(time.time())
             if ph * scale < h: scale = h / ph
             dw, dh = pw * scale, ph * scale
-            dx, dy = (w - dw) / 2, -(dh - h) * 0.85 + breathe_i
+            dx = (w - dw) / 2 + faceanim.head_sway_x(time.time()) * dw
+            dy = -(dh - h) * 0.85
+            p.save()
+            p.translate(w / 2, h * 0.45)
+            p.rotate(faceanim.head_tilt_deg(time.time()))
+            p.translate(-w / 2, -h * 0.45)
             if self.state == "SPEAKING":
                 p.setOpacity(0.88 + 0.12 * abs(math.sin(self._t * 6)))
             p.drawPixmap(int(dx), int(dy), int(dw), int(dh), self._pix)
             p.setOpacity(1.0)
             self._draw_mouth(p, dx, dy, dw, dh)
+            p.restore()
+            # baalon me behtee chamak ki halki patti
+            sh_x = faceanim.shimmer_phase(time.time()) * w
+            grad = QLinearGradient(sh_x - w * 0.16, h, sh_x + w * 0.16, 0)
+            grad.setColorAt(0, QColor(150, 235, 255, 0))
+            grad.setColorAt(0.5, QColor(150, 235, 255, 26))
+            grad.setColorAt(1, QColor(150, 235, 255, 0))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(grad)
+            p.drawRect(self.rect())
             # scanlines + particles upar
             p.setPen(QPen(QColor(0, 210, 255, 24), 1))
             for y in range(0, h, 5):
