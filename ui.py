@@ -40,9 +40,11 @@ except Exception:      # pragma: no cover — HUD must never die over cosmetics
 
 try:
     from core.zeno_hud import ZenoHud
+    from core.jarvis_hud import JarvisHud
     from core import character as _character
-except Exception:      # Zeno panel na bane to purana HUD hi chale, crash nahi
+except Exception:      # character panel na bane to purana HUD hi chale, crash nahi
     ZenoHud = None
+    JarvisHud = None
     _character = None
 
 
@@ -3129,7 +3131,7 @@ class RemoteKeyOverlay(QWidget):
 class MainWindow(QMainWindow):
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
-    _speak_text_sig = pyqtSignal(str)   # Zeno lip-sync: bola jaane wala text
+    _speak_text_sig = pyqtSignal(str)   # Zeno/Jarvis lip-sync: bola jaane wala text
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
     _camera_sig     = pyqtSignal(bytes)      # show camera frame preview (small overlay)
@@ -3242,28 +3244,41 @@ class MainWindow(QMainWindow):
         )
         _cam_v.addWidget(self._cam_live_lbl, stretch=1)
 
-        # Stack: 0 = animated HUD (Jarvis asal layout), 1 = live camera, 2 = Zeno (female, default)
+        # Stack: 0 = classic HUD, 1 = live camera, 2 = Zeno, 3 = Jarvis
         self._hud_cam_stack = QStackedWidget()
         self._hud_cam_stack.addWidget(self.hud)
         self._hud_cam_stack.addWidget(_cam_cont)
         self._zeno_hud = None
+        self._jarvis_hud = None
+        self._look = "new"
         self._character = "female"
-        if ZenoHud is not None and _character is not None:
+        if ZenoHud is not None and JarvisHud is not None and _character is not None:
             try:
                 self._character = _character.get_character()
                 self._zeno_hud = ZenoHud(_character.female_name())
                 self._zeno_hud.switch_requested.connect(
                     lambda: self._switch_character("male"))
                 self._zeno_hud.classic_requested.connect(
-                    lambda: self._hud_cam_stack.setCurrentIndex(0))
+                    lambda: self._set_look("classic"))
+                self._zeno_hud.new_requested.connect(
+                    lambda: self._set_look("new"))
                 self._zeno_hud.terminate_requested.connect(self._do_interrupt)
                 self._hud_cam_stack.addWidget(self._zeno_hud)
-                if self._character == "female":
-                    self._hud_cam_stack.setCurrentWidget(self._zeno_hud)
-                    self._title_lbl.setText(_character.female_name().upper())
-                    self._sub_lbl.setText("Created by Mexo")
+                self._jarvis_hud = JarvisHud("Jarvis")
+                self._jarvis_hud.switch_requested.connect(
+                    lambda: self._switch_character("female"))
+                self._jarvis_hud.classic_requested.connect(
+                    lambda: self._set_look("classic"))
+                self._jarvis_hud.new_requested.connect(
+                    lambda: self._set_look("new"))
+                self._jarvis_hud.terminate_requested.connect(self._do_interrupt)
+                self._jarvis_hud.mic_requested.connect(
+                    lambda: self._input.setFocus())
+                self._hud_cam_stack.addWidget(self._jarvis_hud)
+                self._show_character_panel()
             except Exception:
                 self._zeno_hud = None
+                self._jarvis_hud = None
 
         self._center_split = QSplitter(Qt.Orientation.Vertical)
         self._center_split.setStyleSheet(f"""
@@ -5414,15 +5429,39 @@ class MainWindow(QMainWindow):
         if self.on_text_command:
             threading.Thread(target=self.on_text_command, args=(txt,), daemon=True).start()
 
+    def _show_character_panel(self):
+        """Character + look ke hisaab se sahi panel dikhao."""
+        if getattr(self, "_look", "new") == "classic":
+            self._hud_cam_stack.setCurrentIndex(0)
+        elif getattr(self, "_character", "female") == "female" \
+                and getattr(self, "_zeno_hud", None) is not None:
+            self._hud_cam_stack.setCurrentWidget(self._zeno_hud)
+            self._title_lbl.setText(_character.female_name().upper())
+        elif getattr(self, "_jarvis_hud", None) is not None:
+            self._hud_cam_stack.setCurrentWidget(self._jarvis_hud)
+            self._title_lbl.setText("JARVIS")
+        else:
+            self._hud_cam_stack.setCurrentIndex(0)
+            self._title_lbl.setText(self._assistant_name.upper())
+        self._sub_lbl.setText("Created by Mexo")
+
+    def _set_look(self, look: str):
+        self._look = "classic" if look == "classic" else "new"
+        self._show_character_panel()
+
     def _apply_speak_text(self, text: str):
         if getattr(self, "_zeno_hud", None) is not None:
             self._zeno_hud.speak_text(text)
+        if getattr(self, "_jarvis_hud", None) is not None:
+            self._jarvis_hud.speak_text(text)
 
     def _apply_state(self, state: str):
         self.hud.state    = state
         self.hud.speaking = (state == "SPEAKING")
         if getattr(self, "_zeno_hud", None) is not None:
             self._zeno_hud.set_state(state)
+        if getattr(self, "_jarvis_hud", None) is not None:
+            self._jarvis_hud.set_state(state)
 
     def _switch_character(self, who: str):
         """Zeno (female) <-> JARVIS (male) switch — look, naam, awaaz."""
@@ -5430,14 +5469,7 @@ class MainWindow(QMainWindow):
             return
         info = _character.set_character(who)
         self._character = info["character"]
-        if self._character == "female" and self._zeno_hud is not None:
-            self._hud_cam_stack.setCurrentWidget(self._zeno_hud)
-            self._title_lbl.setText(info["name"].upper())
-            self._sub_lbl.setText("Created by Mexo")
-        else:
-            self._hud_cam_stack.setCurrentIndex(0)
-            self._title_lbl.setText(self._assistant_name.upper())
-            self._sub_lbl.setText("Created by Mexo")
+        self._show_character_panel()
         self._log.append_log(f"SYS: Character — {info['name']}")
         if self.on_voice_change:
             try:
@@ -5685,9 +5717,11 @@ class JarvisUI:
         except Exception:
             pass
         try:
-            # Zeno ke lips bhi asal awaaz se chalein
+            # Zeno/Jarvis ke lips bhi asal awaaz se chalein
             if getattr(self._win, "_zeno_hud", None) is not None:
                 self._win._zeno_hud.push_visemes(frames, hop, at)
+            if getattr(self._win, "_jarvis_hud", None) is not None:
+                self._win._jarvis_hud.push_visemes(frames, hop, at)
         except Exception:
             pass
 
@@ -5698,7 +5732,7 @@ class JarvisUI:
         self._win._state_sig.emit(state)
 
     def speak_text(self, text: str):
-        """Thread-safe: Zeno ke lips is text ke hisaab se chalao (TTS route)."""
+        """Thread-safe: Zeno/Jarvis ke lips is text ke hisaab se chalao (TTS route)."""
         try:
             self._win._speak_text_sig.emit(str(text or ""))
         except Exception:

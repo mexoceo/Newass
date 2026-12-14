@@ -1,14 +1,27 @@
-"""Zeno ka jeevant chehra: aankh jhapakna, halki sir harkat, saans,
-baalon ki chamak, bhaunh ka bhaav, kabhi-kabhi halki muskurahat.
-Sab bahut halka/natural — asal image ke pixels hi warp hote hain,
-alag aankh/chehra chipkaya nahi jata.
-Aankh naap (760x828 grid): bayein aankh beech x=38.5%, dayein 63%,
-aankh rekha y=54.5%, bhaunh y=47.5%.
+"""Jeevant chehra (Zeno aur Jarvis dono): aankh jhapakna, halki sir
+harkat, saans, chamak, bhaunh ka bhaav, kabhi-kabhi halki
+muskurahat. Sab bahut halka/natural — asal image ke pixels hi warp
+hote hain, alag aankh/chehra chipkaya nahi jata.
+
+Aankh naap (760x828 grid): Zeno bayein x=38.5%, dayein 63%,
+rekha y=54.5%, bhaunh y=47.5%. Jarvis bayein x=39.5%, dayein
+60.5%, rekha y=38.3%, bhaunh y=34.8%.
 """
 import math
+from collections import namedtuple
 
-EYE_L_X, EYE_R_X = 0.385, 0.630
-EYE_Y, BROW_Y = 0.545, 0.475
+try:
+    from core import mouthwarp as _mw
+except Exception:
+    import mouthwarp as _mw
+
+Geometry = namedtuple("Geometry", "eye_l_x eye_r_x eye_y brow_y mouth")
+ZENO = Geometry(0.385, 0.630, 0.545, 0.475, _mw.ZENO)
+JARVIS = Geometry(0.395, 0.605, 0.383, 0.348, _mw.JARVIS)
+
+# Purane Zeno constants (tests/compat) — bilkul wahi values.
+EYE_L_X, EYE_R_X = ZENO.eye_l_x, ZENO.eye_r_x
+EYE_Y, BROW_Y = ZENO.eye_y, ZENO.brow_y
 _BLINK_GAPS = (3.7, 4.6, 2.9, 5.2, 3.4, 4.1)
 
 
@@ -50,7 +63,7 @@ def breath_scale(t_sec):
 
 
 def shimmer_phase(t_sec):
-    """Baalon ki chamak ki patti kahan hai (0..1, dheere behti hai)."""
+    """Chamak ki patti kahan hai (0..1, dheere behti hai)."""
     return (t_sec * 0.07) % 1.4 - 0.2
 
 
@@ -74,28 +87,18 @@ def _gauss(x, y, cx, cy, sx, sy):
     return math.exp(-((x - cx) / sx) ** 2 - ((y - cy) / sy) ** 2)
 
 
-def dy_frac(x, y, blink, brow, smile):
+def dy_frac(x, y, blink, brow, smile, g=ZENO):
     """Aankh/bhaunh/muskurahat warp: neeche hilna (unchai ka hissa)."""
     dy = 0.0
-    for ex in (EYE_L_X, EYE_R_X):
-        # Aankh jhapak: upar ki palak neeche, neeche ki upar
-        dy += (EYE_Y - y) * 0.82 * blink * _gauss(x, y, ex, EYE_Y, 0.048, 0.030)
-        dy -= 0.0045 * brow * _gauss(x, y, ex, BROW_Y, 0.062, 0.022)
-    # Muskurahat: honth ke kone halke upar
-    try:
-        from core.mouthwarp import SEAM_Y
-    except Exception:
-        from mouthwarp import SEAM_Y
-    dy -= 0.006 * smile * _gauss(x, y, 0.388, SEAM_Y, 0.032, 0.020)
-    dy -= 0.006 * smile * _gauss(x, y, 0.622, SEAM_Y, 0.032, 0.020)
+    for ex in (g.eye_l_x, g.eye_r_x):
+        dy += (g.eye_y - y) * 0.82 * blink * _gauss(x, y, ex, g.eye_y, 0.048, 0.030)
+        dy -= 0.0045 * brow * _gauss(x, y, ex, g.brow_y, 0.062, 0.022)
+    dy -= 0.006 * smile * _gauss(x, y, _mw.corner_l(g.mouth), g.mouth.seam_y, 0.032, 0.020)
+    dy -= 0.006 * smile * _gauss(x, y, _mw.corner_r(g.mouth), g.mouth.seam_y, 0.032, 0.020)
     return dy
 
 
-def dx_frac(x, y, smile):
+def dx_frac(x, y, smile, g=ZENO):
     """Muskurahat me kone halke bahar (chaudai ka hissa)."""
-    try:
-        from core.mouthwarp import SEAM_Y
-    except Exception:
-        from mouthwarp import SEAM_Y
-    return (-0.003 * smile * _gauss(x, y, 0.388, SEAM_Y, 0.032, 0.020)
-            + 0.003 * smile * _gauss(x, y, 0.622, SEAM_Y, 0.032, 0.020))
+    return (-0.003 * smile * _gauss(x, y, _mw.corner_l(g.mouth), g.mouth.seam_y, 0.032, 0.020)
+            + 0.003 * smile * _gauss(x, y, _mw.corner_r(g.mouth), g.mouth.seam_y, 0.032, 0.020))

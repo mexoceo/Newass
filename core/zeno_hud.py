@@ -294,6 +294,7 @@ class _Silhouette(QWidget):
 class ZenoHud(QWidget):
     switch_requested = pyqtSignal()
     classic_requested = pyqtSignal()
+    new_requested = pyqtSignal()
     terminate_requested = pyqtSignal()
 
     def __init__(self, name: str = "Zeno", parent=None):
@@ -315,6 +316,7 @@ class ZenoHud(QWidget):
                 "#0d5a7a;border-radius:8px;padding:4px 10px;}"
                 "QPushButton:hover{border-color:#00d4ff;}")
         self._classic_btn.clicked.connect(self.classic_requested.emit)
+        self._new_btn.clicked.connect(self.new_requested.emit)
         self._switch_btn = QPushButton("⇄ JARVIS")
         self._switch_btn.setFont(QFont("Courier New", 9, QFont.Weight.Bold))
         self._switch_btn.setCursor(Qt.CursorShape.PointingHandCursor)

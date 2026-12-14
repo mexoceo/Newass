@@ -3,8 +3,11 @@
 PC wala poora assistant. **App start hote hi female character "Zeno" pehle
 open hogi** — cyan holographic look, "zeno is speaking/thinking/listening",
 laal TERMINATE button, new/classic toggle. Switch button ya voice se
-"Jarvis ko bulao" bolne par male JARVIS/Ultron aa jayega. Dono ki memory
-alag hai.
+"Jarvis ko bulao" bolne par male JARVIS aa jayega — mardana
+holographic chehra, laal glow aankhein, armor kandhe, bolne par asal
+honth/jabda movement, aankh jhapakna. Upar **⇄ ZENO** se wapas Zeno,
+**classic** se purana mesh/reactor HUD, **new** se character panel.
+Dono ki memory alag hai.
 
 > Base code Mark-LIV JARVIS par hai (LICENSE file dekho — CC BY-NC 4.0,
 > FatihMakes; personal/non-commercial use ke liye). Naam har jagah Mexo
