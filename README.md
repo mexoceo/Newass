@@ -6,9 +6,10 @@ laal TERMINATE button, new/classic toggle. Switch button ya voice se
 "Jarvis ko bulao" bolne par male JARVIS aa jayega — mardana
 holographic chehra, laal glow aankhein, armor kandhe, bolne par asal
 honth/jabda movement, aankh jhapakna. Upar **⇄ ZENO** se wapas Zeno,
-**new** se asal **3D character** (ghumta sir, mouse drag karke ghumao,
-bolte jabda, Zeno ke lambe baal / Jarvis armor), **classic** se purana
-2D image wala chehra. "ChatGPT kholo aur dog ki image banao" bolo to
+Zeno hamesha pehle wala **2D jeevant chehra** rahegi (asal honth
+movement, blink). Jarvis ke liye **new** se asal **3D character**
+(ghumta sir, mouse drag karke ghumao, bolte jabda, armor), **classic**
+se purana 2D image wala chehra. "ChatGPT kholo aur dog ki image banao" bolo to
 AI site prompt ke saath khulegi; "image download kar lo, Dogs folder
 me save karo" par Downloads ki nayi image Pictures/Dogs me rakh dega.
 Dono ki memory alag hai.

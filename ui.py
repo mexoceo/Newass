@@ -3252,7 +3252,6 @@ class MainWindow(QMainWindow):
         self._hud_cam_stack.addWidget(_cam_cont)
         self._zeno_hud = None
         self._jarvis_hud = None
-        self._zeno_3d = None
         self._jarvis_3d = None
         self._look = "new"
         self._character = "female"
@@ -3279,17 +3278,8 @@ class MainWindow(QMainWindow):
                 self._jarvis_hud.mic_requested.connect(
                     lambda: self._input.setFocus())
                 self._hud_cam_stack.addWidget(self._jarvis_hud)
-                # NEW look = asal 3D character, CLASSIC = purana 2D image
+                # Jarvis NEW look = asal 3D character, CLASSIC = purana 2D image; Zeno hamesha 2D
                 if Hud3D is not None:
-                    self._zeno_3d = Hud3D(True, _character.female_name())
-                    self._zeno_3d.switch_requested.connect(
-                        lambda: self._switch_character("male"))
-                    self._zeno_3d.classic_requested.connect(
-                        lambda: self._set_look("classic"))
-                    self._zeno_3d.new_requested.connect(
-                        lambda: self._set_look("new"))
-                    self._zeno_3d.terminate_requested.connect(self._do_interrupt)
-                    self._hud_cam_stack.addWidget(self._zeno_3d)
                     self._jarvis_3d = Hud3D(False, "Jarvis")
                     self._jarvis_3d.switch_requested.connect(
                         lambda: self._switch_character("female"))
@@ -3303,7 +3293,6 @@ class MainWindow(QMainWindow):
             except Exception:
                 self._zeno_hud = None
                 self._jarvis_hud = None
-                self._zeno_3d = None
                 self._jarvis_3d = None
 
         self._center_split = QSplitter(Qt.Orientation.Vertical)
@@ -5459,11 +5448,11 @@ class MainWindow(QMainWindow):
         """Character + look ke hisaab se sahi panel dikhao."""
         classic = getattr(self, "_look", "new") == "classic"
         female = getattr(self, "_character", "female") == "female"
-        # NEW = asal 3D character, CLASSIC = purana 2D image look
+        # Zeno hamesha pehle wala 2D jeevant chehra (NEW/CLASSIC dono);
+        # Jarvis NEW me 3D, CLASSIC me 2D image look
         panel = None
         if female:
-            panel = self._zeno_hud if classic else \
-                (getattr(self, "_zeno_3d", None) or self._zeno_hud)
+            panel = self._zeno_hud
         else:
             panel = self._jarvis_hud if classic else \
                 (getattr(self, "_jarvis_3d", None) or self._jarvis_hud)
@@ -5485,8 +5474,6 @@ class MainWindow(QMainWindow):
             self._zeno_hud.speak_text(text)
         if getattr(self, "_jarvis_hud", None) is not None:
             self._jarvis_hud.speak_text(text)
-        if getattr(self, "_zeno_3d", None) is not None:
-            self._zeno_3d.speak_text(text)
         if getattr(self, "_jarvis_3d", None) is not None:
             self._jarvis_3d.speak_text(text)
 
@@ -5497,8 +5484,6 @@ class MainWindow(QMainWindow):
             self._zeno_hud.set_state(state)
         if getattr(self, "_jarvis_hud", None) is not None:
             self._jarvis_hud.set_state(state)
-        if getattr(self, "_zeno_3d", None) is not None:
-            self._zeno_3d.set_state(state)
         if getattr(self, "_jarvis_3d", None) is not None:
             self._jarvis_3d.set_state(state)
 
@@ -5761,8 +5746,6 @@ class JarvisUI:
                 self._win._zeno_hud.push_visemes(frames, hop, at)
             if getattr(self._win, "_jarvis_hud", None) is not None:
                 self._win._jarvis_hud.push_visemes(frames, hop, at)
-            if getattr(self._win, "_zeno_3d", None) is not None:
-                self._win._zeno_3d.push_visemes(frames, hop, at)
             if getattr(self._win, "_jarvis_3d", None) is not None:
                 self._win._jarvis_3d.push_visemes(frames, hop, at)
         except Exception:
