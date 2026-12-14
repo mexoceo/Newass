@@ -159,6 +159,9 @@ class HoloAvatar:
         self._sway = 0.0           # integrated sway phase — see step()
         self._yaw = 0.0
         self._pitch = 0.0
+        self.drag_yaw = 0.0      # mouse drag se ghumao (3D panel)
+        self.drag_pitch = 0.0
+        self.mouth_override = None  # (open, wide) TTS lipsync se
         self._mouth = 0.0          # 0..1 smoothed jaw opening
         self._glow = 0.0           # 0..1 smoothed overall energy
         self._scan = -1.6          # vertical position of the energy sweep
@@ -317,6 +320,13 @@ class HoloAvatar:
             dt, 0.055 if self._mouth > self._emph else 0.32)
         self._pitch -= self._emph * 0.028
         self._yaw += 0.018 * math.sin(t * 1.7) * self._emph
+        # Mouse drag: sir user ke haath se ghumta hai, seema ke andar
+        self._yaw = max(-1.15, min(1.15, self._yaw + self.drag_yaw))
+        self._pitch = max(-0.55, min(0.55, self._pitch + self.drag_pitch))
+        if self.mouth_override is not None:
+            mo, mw = self.mouth_override
+            self._mouth += (max(0.0, min(1.0, mo)) - self._mouth) * _rate(dt, 0.03)
+            self._wide += (max(-1.0, min(1.0, mw)) - self._wide) * _rate(dt, 0.03)
 
         # Loudness envelope, deliberately lazier than the mouth: brows track the
         # shape of a phrase, not individual syllables.

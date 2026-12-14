@@ -1178,6 +1178,21 @@ class JarvisLive:
                     return
         except Exception:
             pass
+        # App automation: "ChatGPT kholo aur dog ki image banao" /
+        # "image download kar lo Dogs folder me" — offline, API se pehle.
+        try:
+            from core import app_automation as _auto
+            _task = _auto.parse_ai_task(text)
+            if _task:
+                _app, _prompt, _image = _task
+                self.ui.write_log(f"SYS: {_auto.open_ai_site(_app, _prompt)}")
+                return
+            _folder = _auto.parse_download_folder(text)
+            if _folder:
+                self.ui.write_log(f"SYS: {_auto.move_latest_image(_folder)}")
+                return
+        except Exception:
+            pass
         if not self._loop or not self.session:
             return
         # Respect wake-word sleep: a typed command must not be answered while
