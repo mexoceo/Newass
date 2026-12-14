@@ -1153,6 +1153,39 @@ class JarvisLive:
                 "jarvis ruko", "sunao mat", "bas karo"):
             self.interrupt()
             return
+        # v8.9 kami note + wake: "ye kami hai ..." improvements.txt me,
+        # "hey zeno/jarvis ..." wahi character jawab de. Offline, API se pehle.
+        try:
+            from core import v89 as _v89
+            _note = _v89.kami_note(text)
+            if _note:
+                _ok = _v89.add_kami(_note)
+                self.ui.write_log(
+                    f"SYS: Kami note kar li, Mexo: {_note} "
+                    "(data/improvements.txt me tareekh ke saath)"
+                    if _ok else "SYS: Kami note save nahi hui, dobara bolo.")
+                return
+            if _v89.is_kami_list(text):
+                self.ui.write_log("SYS: " + _v89.kami_text())
+                return
+            _wake_who = _v89.wake_character(text)
+            if _wake_who:
+                from core import character as _char2
+                _target = "female" if _wake_who == "zeno" else "male"
+                try:
+                    self.ui.switch_character(_target)
+                except Exception:
+                    _char2.set_character(_target)
+                _rest = _v89.command_after_wake(text)
+                if not _rest:
+                    self.ui.write_log(
+                        "Zeno: Boliye Mexo, main sun rahi hu. [OFFLINE]"
+                        if _wake_who == "zeno"
+                        else "JARVIS: Boliye, Sir. [OFFLINE]")
+                    return
+                text = _rest
+        except Exception:
+            pass
         # Zeno / character switch — offline, API se pehle. "Zeno ko bulao",
         # "Jarvis ko bulao", aur Zeno ki personality wali baatein (care,
         # mood, jealous, gussa) core/zeno.py se yahin jawab paati hain.

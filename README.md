@@ -1,6 +1,12 @@
 # Mexo JARVIS — PC Full (Zeno + JARVIS)
 
 PC wala poora assistant. **App start hote hi female character "Zeno" pehle
+
+> v8.9: kami wali file ab **data/improvements.txt** hai — bolo
+> "ye kami hai ..." ya "note karo ...", tareekh ke saath note hogi.
+> Drawer me **📝 KAMI NOTE (improvements.txt)** button se dekho.
+> "Hey Zeno ..." / "Hey Jarvis ..." bolne par wahi character
+> jawab dega. Mic mute button pehle se hai (MICROPHONE MUTED).
 open hogi** — cyan holographic look, "zeno is speaking/thinking/listening",
 laal TERMINATE button, new/classic toggle. Switch button ya voice se
 "Jarvis ko bulao" bolne par male JARVIS aa jayega — mardana

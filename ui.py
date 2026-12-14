@@ -4269,6 +4269,14 @@ class MainWindow(QMainWindow):
         api_btn.clicked.connect(self._open_api_settings)
         lay.addWidget(api_btn)
 
+        kami_btn = QPushButton("📝  KAMI NOTE (improvements.txt)")
+        kami_btn.setFixedHeight(26)
+        kami_btn.setFont(QFont("Courier New", 7))
+        kami_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        kami_btn.setStyleSheet(_BTN_STYLE_DIM)
+        kami_btn.clicked.connect(self._open_kami_note)
+        lay.addWidget(kami_btn)
+
         w.adjustSize()
         return w
 
@@ -5510,6 +5518,16 @@ class MainWindow(QMainWindow):
         ov.saved.connect(self._on_api_keys_saved)
         ov.show(); ov.raise_()
         self._api_overlay = ov
+
+    def _open_kami_note(self):
+        """v8.9: kami wali txt file dikhao (data/improvements.txt)."""
+        try:
+            from core import v89 as _v89
+            self.write_log("SYS: " + _v89.kami_text())
+            self.write_log('SYS: Voice se bolo "ye kami hai ..." — '
+                           "yahi file me note hoga.")
+        except Exception as e:
+            self.write_log(f"SYS: Kami note nahi khuli: {e}")
 
     def _on_api_keys_saved(self):
         self._ready = self._check_config()
