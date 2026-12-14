@@ -1211,6 +1211,16 @@ class JarvisLive:
                     return
         except Exception:
             pass
+        # v8.9 LIVE screen: browser search saamne dikhe, phir usi
+        # browser me pehla kholo/scroll/back/tab — sunna jaari.
+        try:
+            from core import live_screen as _live
+            _act, _arg = _live.parse(text)
+            if _act != "none":
+                self.ui.write_log(f"SYS: {_live.do(_act, _arg)} [OFFLINE]")
+                return
+        except Exception:
+            pass
         # App automation: "ChatGPT kholo aur dog ki image banao" /
         # "image download kar lo Dogs folder me" — offline, API se pehle.
         try:
