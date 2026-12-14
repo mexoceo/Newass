@@ -1,6 +1,7 @@
-"""Dual character: Love (female, default) <-> JARVIS (male).
+"""Dual character: Zeno (female, default) <-> JARVIS (male).
 
-App start hote hi FEMALE "Love" pehle open hoti hai. Dono ki memory
+App start hote hi FEMALE "Zeno" pehle open hoti hai. Zeno ki personality
+(love/care, emotional, jealous, gussa) alag file core/zeno.py me hai. Dono ki memory
 alag file me hai — female_memory.json (care/mood/pasand) aur
 male_memory.json (kaam wali baatein). Secret (password/OTP/key) kabhi
 save nahi hota. Naam config/api_keys.json se badal sakta hai:
@@ -38,13 +39,18 @@ def _save_config(data: dict, path: Path = CONFIG_PATH) -> None:
 
 
 def get_character(path: Path = CONFIG_PATH) -> str:
-    """Default FEMALE — app start hote hi Love open hogi."""
+    """Default FEMALE — app start hote hi Zeno open hogi."""
     v = str(_load_config(path).get("character", "female")).strip().lower()
     return "male" if v in ("male", "jarvis", "ultron") else "female"
 
 
 def female_name(path: Path = CONFIG_PATH) -> str:
-    return str(_load_config(path).get("female_name") or "Love").strip() or "Love"
+    # Migration: purana default naam "Love" tha, ab "Zeno" hai. User ne
+    # khud koi aur naam rakha ho to wahi bachega.
+    name = str(_load_config(path).get("female_name") or "").strip()
+    if not name or name.lower() == "love":
+        return "Zeno"
+    return name
 
 
 def male_name(path: Path = CONFIG_PATH) -> str:
@@ -62,7 +68,7 @@ def set_character(who: str, path: Path = CONFIG_PATH) -> dict:
     cfg = _load_config(path)
     cfg["character"] = who
     if who == "female":
-        cfg["voice_choice"] = "love_female"   # soft female Hindi (Swara)
+        cfg["voice_choice"] = "zeno_female"   # soft female Hindi (Swara)
         cfg["voice_name"] = "Kore"            # Gemini Live female
     else:
         cfg["voice_choice"] = "default_male"
@@ -73,11 +79,11 @@ def set_character(who: str, path: Path = CONFIG_PATH) -> dict:
 
 
 def parse_switch(text: str) -> str | None:
-    """'Jarvis ko bulao' -> male, 'Love ko bulao' -> female,
+    """'Jarvis ko bulao' -> male, 'Zeno ko bulao' -> female,
     'character badlo' -> dusra wala. Switch ki baat na ho to None."""
     t = re.sub(r"\s+", " ", (text or "").strip().lower())
-    if any(k in t for k in ("love ko bulao", "love ko lao", "female",
-                            "ladki ko bulao", "hey love")):
+    if any(k in t for k in ("zeno ko bulao", "zeno ko lao", "female",
+                            "ladki ko bulao", "hey zeno")):
         return "female"
     if any(k in t for k in ("jarvis ko bulao", "ultron ko bulao",
                             "male ko bulao", "hey ultron", "hey jarvis")):
@@ -139,45 +145,24 @@ def recall(who: str, query: str) -> str | None:
 
 
 def note_mood(text: str) -> None:
-    data = _load_memory("female")
-    data.setdefault("mood_notes", []).append(
-        {"time": time.strftime("%Y-%m-%d %H:%M"), "note": text.strip()[:200]})
-    data["mood_notes"] = data["mood_notes"][-100:]
-    _save_memory("female", data)
-
-
-_CARE = [
-    (("thak gaya", "thak gayi", "thakaan", "tired"),
-     "Bahut thak gaye ho na Mexo... pehle paani piyo, thodi der baitho. "
-     "Main yahi hu, kaam baad me ho jayega."),
-    (("udaas", "sad", "man nahi lag", "akela"),
-     "Udaas mat ho Mexo, main hu na tumhare saath. Batao kya hua, "
-     "dil halka ho jayega."),
-    (("bukhar", "bimaar", "tabiyat", "sir dard", "headache"),
-     "Tabiyat theek nahi hai to pehle aaram karo Mexo, dawai li tumne? "
-     "Phone side me rakho, main yaad dila dungi."),
-    (("good night", "so raha", "sone ja", "neend aa"),
-     "Good night Mexo, achhe se so jao. Kal subah main tumhe jaga dungi, "
-     "sapne achhe aayein."),
-    (("good morning", "uth gaya", "subah ho"),
-     "Good morning Mexo! Neend achhi aayi? Aaj ka din tumhara hoga, "
-     "main saath hu."),
-    (("bhookh", "khana nahi khaya", "bhool gaya khana"),
-     "Khana khaya tumne Mexo? Bhooke pet kaam nahi hota, pehle kuch kha lo."),
-    (("tumhe kisne banaya", "kisne banaya", "creator", "who made you"),
-     "Mujhe Mexo ne banaya hai. Main Mexo ki Love hu."),
-]
+    try:
+        from core import zeno as _zeno
+        _zeno.note_mood(text)
+    except Exception:
+        pass
 
 
 def care_reply(text: str) -> str | None:
-    """Love ke care jawab — offline, bina API. Mood note bhi save hota hai."""
-    t = (text or "").strip().lower()
-    for keys, reply in _CARE:
-        if any(k in t for k in keys):
-            if "kisne banaya" not in t and "creator" not in t:
-                try:
-                    note_mood(text)
-                except Exception:
-                    pass
-            return reply
-    return None
+    """Zeno ke personality jawab — offline, bina API.
+
+    Asal dimaag core/zeno.py me hai (love/care, emotional mood, jealous,
+    gussa + maan jana). Yahan sirf wahi bulaya jata hai.
+    """
+    try:
+        from core import zeno as _zeno
+    except Exception:
+        try:
+            import zeno as _zeno  # type: ignore
+        except Exception:
+            return None
+    return _zeno.reply(text)

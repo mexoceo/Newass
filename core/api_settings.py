@@ -11,10 +11,10 @@ CONFIG_PATH = BASE_DIR / "config" / "api_keys.json"
 
 _DEFAULTS = {
     "character": "female",
-    "female_name": "Love",
+    "female_name": "Zeno",
     "male_name": "JARVIS",
     "user_name": "Mexo",
-    "voice_choice": "love_female",
+    "voice_choice": "zeno_female",
     "voice_name": "Kore",
 }
 
@@ -60,7 +60,7 @@ def validate_gemini_key(key: str) -> str:
 
 
 def save_api_keys(gemini_key=None, elevenlabs_key=None, path=None) -> dict:
-    """Key save karo, baaki settings (female/Love/Mexo) bilkul na udein.
+    """Key save karo, baaki settings (female/Zeno/Mexo) bilkul na udein.
 
     gemini_key/elevenlabs_key None ho to purani value rehti hai.
     Return: status dict (mask ke saath, asal key kabhi nahi).

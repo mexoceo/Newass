@@ -39,10 +39,10 @@ except Exception:      # pragma: no cover — HUD must never die over cosmetics
     HoloAvatar = None
 
 try:
-    from core.love_hud import LoveHud
+    from core.zeno_hud import ZenoHud
     from core import character as _character
-except Exception:      # Love panel na bane to purana HUD hi chale, crash nahi
-    LoveHud = None
+except Exception:      # Zeno panel na bane to purana HUD hi chale, crash nahi
+    ZenoHud = None
     _character = None
 
 
@@ -1401,6 +1401,7 @@ class SetupOverlay(QWidget):
                  align=Qt.AlignmentFlag.AlignCenter):
             w = QLabel(txt)
             w.setAlignment(align)
+            w.setWordWrap(True)
             w.setFont(QFont("Courier New", font_size,
                             QFont.Weight.Bold if bold else QFont.Weight.Normal))
             w.setStyleSheet(f"color: {color}; background: transparent;")
@@ -1408,7 +1409,7 @@ class SetupOverlay(QWidget):
 
         layout.addWidget(_lbl("◈  INITIALISATION REQUIRED", 13, True))
         layout.addWidget(_lbl("Mexo, pehle apni Gemini API key Settings me dal do.", 10, True, color=C.ACC2))
-        layout.addWidget(_lbl("Love yahin hai — key dalte hi baat shuru ho jayegi.", 9, color=C.PRI_DIM))
+        layout.addWidget(_lbl("Zeno yahin hai — key dalte hi baat shuru ho jayegi.", 9, color=C.PRI_DIM))
         layout.addSpacing(6)
 
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
@@ -3240,28 +3241,28 @@ class MainWindow(QMainWindow):
         )
         _cam_v.addWidget(self._cam_live_lbl, stretch=1)
 
-        # Stack: 0 = animated HUD, 1 = live camera, 2 = Love (female, default)
+        # Stack: 0 = animated HUD (Jarvis asal layout), 1 = live camera, 2 = Zeno (female, default)
         self._hud_cam_stack = QStackedWidget()
         self._hud_cam_stack.addWidget(self.hud)
         self._hud_cam_stack.addWidget(_cam_cont)
-        self._love_hud = None
+        self._zeno_hud = None
         self._character = "female"
-        if LoveHud is not None and _character is not None:
+        if ZenoHud is not None and _character is not None:
             try:
                 self._character = _character.get_character()
-                self._love_hud = LoveHud(_character.female_name())
-                self._love_hud.switch_requested.connect(
+                self._zeno_hud = ZenoHud(_character.female_name())
+                self._zeno_hud.switch_requested.connect(
                     lambda: self._switch_character("male"))
-                self._love_hud.classic_requested.connect(
+                self._zeno_hud.classic_requested.connect(
                     lambda: self._hud_cam_stack.setCurrentIndex(0))
-                self._love_hud.terminate_requested.connect(self._do_interrupt)
-                self._hud_cam_stack.addWidget(self._love_hud)
+                self._zeno_hud.terminate_requested.connect(self._do_interrupt)
+                self._hud_cam_stack.addWidget(self._zeno_hud)
                 if self._character == "female":
-                    self._hud_cam_stack.setCurrentWidget(self._love_hud)
+                    self._hud_cam_stack.setCurrentWidget(self._zeno_hud)
                     self._title_lbl.setText(_character.female_name().upper())
                     self._sub_lbl.setText("Created by Mexo")
             except Exception:
-                self._love_hud = None
+                self._zeno_hud = None
 
         self._center_split = QSplitter(Qt.Orientation.Vertical)
         self._center_split.setStyleSheet(f"""
@@ -3347,7 +3348,7 @@ class MainWindow(QMainWindow):
         pw = _CameraPreview._W
         ph = self._cam_preview.height()
         self._cam_preview.setGeometry(
-            cw.width() - _RIGHT_W - pw - 12,
+            cw.width() - (self._right_panel.width() if hasattr(self, "_right_panel") else _RIGHT_W) - pw - 12,
             cw.height() - ph - 28,
             pw, ph,
         )
@@ -3769,8 +3770,15 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         cw = self.centralWidget()
+        if hasattr(self, "_right_panel"):
+            _rw = _RIGHT_W if cw.width() >= _DEFAULT_W else max(
+                260, cw.width() - _LEFT_W - 380)
+            if self._right_panel.width() != _rw:
+                self._right_panel.setFixedWidth(_rw)
         if self._overlay and self._overlay.isVisible():
-            ow, oh = 460, 390
+            ow = min(460, cw.width() - 20)
+            oh = min(max(390, self._overlay.sizeHint().height()),
+                     cw.height() - 20)
             self._overlay.setGeometry(
                 (cw.width()  - ow) // 2,
                 (cw.height() - oh) // 2,
@@ -3794,7 +3802,7 @@ class MainWindow(QMainWindow):
         pw = _CameraPreview._W
         ph = self._cam_preview.height() or _CameraPreview._H
         self._cam_preview.setGeometry(
-            cw.width() - _RIGHT_W - pw - 12,
+            cw.width() - (self._right_panel.width() if hasattr(self, "_right_panel") else _RIGHT_W) - pw - 12,
             cw.height() - ph - 28,
             pw, ph,
         )
@@ -4247,7 +4255,9 @@ class MainWindow(QMainWindow):
         _W = 220
         self._quick_drawer.setFixedWidth(_W)
         self._quick_drawer.adjustSize()
-        self._quick_drawer.setGeometry(12, 54, _W, self._quick_drawer.sizeHint().height())
+        _max_h = max(120, self.centralWidget().height() - 54 - 22)
+        self._quick_drawer.setGeometry(
+            12, 54, _W, min(self._quick_drawer.sizeHint().height(), _max_h))
 
     def _build_input_row(self) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(5)
@@ -5405,17 +5415,17 @@ class MainWindow(QMainWindow):
     def _apply_state(self, state: str):
         self.hud.state    = state
         self.hud.speaking = (state == "SPEAKING")
-        if getattr(self, "_love_hud", None) is not None:
-            self._love_hud.set_state(state)
+        if getattr(self, "_zeno_hud", None) is not None:
+            self._zeno_hud.set_state(state)
 
     def _switch_character(self, who: str):
-        """Love (female) <-> JARVIS (male) switch — look, naam, awaaz."""
+        """Zeno (female) <-> JARVIS (male) switch — look, naam, awaaz."""
         if _character is None:
             return
         info = _character.set_character(who)
         self._character = info["character"]
-        if self._character == "female" and self._love_hud is not None:
-            self._hud_cam_stack.setCurrentWidget(self._love_hud)
+        if self._character == "female" and self._zeno_hud is not None:
+            self._hud_cam_stack.setCurrentWidget(self._zeno_hud)
             self._title_lbl.setText(info["name"].upper())
             self._sub_lbl.setText("Created by Mexo")
         else:
@@ -5432,7 +5442,8 @@ class MainWindow(QMainWindow):
     def _open_api_settings(self):
         cw = self.centralWidget()
         ov = ApiKeySettingsOverlay(cw)
-        ow, oh = 480, 420
+        ow = min(480, cw.width() - 20)
+        oh = min(max(420, ov.sizeHint().height()), cw.height() - 20)
         ov.setGeometry((cw.width() - ow) // 2, (cw.height() - oh) // 2, ow, oh)
         ov.saved.connect(self._on_api_keys_saved)
         ov.show(); ov.raise_()
@@ -5458,7 +5469,8 @@ class MainWindow(QMainWindow):
     def _show_setup(self):
         ov = SetupOverlay(self.centralWidget())
         cw = self.centralWidget()
-        ow, oh = 460, 390
+        ow = min(460, cw.width() - 20)
+        oh = min(max(390, ov.sizeHint().height()), cw.height() - 20)
         ov.setGeometry(
             (cw.width()  - ow) // 2,
             (cw.height() - oh) // 2,
@@ -5480,8 +5492,8 @@ class MainWindow(QMainWindow):
         if _eleven:
             _cfg["elevenlabs_api_key"] = _eleven
         _cfg.setdefault("character", "female")
-        _cfg.setdefault("female_name", "Love")
-        _cfg.setdefault("voice_choice", "love_female")
+        _cfg.setdefault("female_name", "Zeno")
+        _cfg.setdefault("voice_choice", "zeno_female")
         _cfg.setdefault("voice_name", "Kore")
         _cfg.setdefault("user_name", "Mexo")
         API_FILE.write_text(json.dumps(_cfg, indent=4), encoding="utf-8")
@@ -5523,6 +5535,10 @@ class JarvisUI:
     @property
     def current_file(self) -> str | None:
         return self._win._drop_zone.current_file()
+
+    def switch_character(self, who: str):
+        """Voice/text se Zeno <-> JARVIS switch (main.py yahi bulata hai)."""
+        self._win._switch_character(who)
 
     @property
     def on_text_command(self):

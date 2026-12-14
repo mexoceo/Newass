@@ -26,8 +26,8 @@ ki audio discard karke output_transcription ke sentence yahan bhejo
 VoiceRouter ke docstring me hai. Bina us main.py hook ke selector sirf
 config badlega, awaaz nahi — ye limit report me saaf likhi hai.
 
-Female character "Love" ke liye soft female Hindi voice hai
-(hi-IN-SwaraNeural, voice_choice="love_female"). Male character ke
+Female character "Zeno" ke liye soft female Hindi voice hai
+(hi-IN-SwaraNeural, voice_choice="zeno_female"). Male character ke
 fallback male hi rehte hain (hi-IN-MadhurNeural).
 """
 from __future__ import annotations
@@ -473,10 +473,10 @@ PHRASE_CACHE_DIR = VOICE_DIR / "cache"
 
 FALLBACK_EDGE_VOICE = "hi-IN-MadhurNeural"     # male, Hindi — hamesha yahi fallback
 
-VOICE_CHOICES = ("love_female", "default_male", "ultron", "elevenlabs_1", "elevenlabs_2")
-LOVE_EDGE_VOICE = "hi-IN-SwaraNeural"   # Love: soft female Hindi
+VOICE_CHOICES = ("zeno_female", "default_male", "ultron", "elevenlabs_1", "elevenlabs_2")
+ZENO_EDGE_VOICE = "hi-IN-SwaraNeural"   # Zeno: soft female Hindi
 VOICE_LABELS = {
-    "love_female": "Love (Female)",
+    "zeno_female": "Zeno (Female)",
     "default_male": "Default Male",
     "ultron": "Ultron",
     "elevenlabs_1": "Voice 1",
@@ -523,10 +523,11 @@ def _save_config_key(key: str, value, path: Path = CONFIG_PATH) -> None:
 
 
 _ALIASES = {
-    "love": "love_female", "love_female": "love_female",
-    "female": "love_female", "female voice": "love_female",
-    "ladki wali": "love_female", "love wali": "love_female",
-    "swara": "love_female",
+    "zeno": "zeno_female", "zeno_female": "zeno_female",
+    "love_female": "zeno_female",  # purana naam, migration
+    "female": "zeno_female", "female voice": "zeno_female",
+    "ladki wali": "zeno_female", "zeno wali": "zeno_female",
+    "swara": "zeno_female",
     "ultron": "ultron", "ultron wali": "ultron", "ultron voice": "ultron",
     "voice 1": "elevenlabs_1", "voice1": "elevenlabs_1", "voice one": "elevenlabs_1",
     "pehli": "elevenlabs_1", "pehli awaaz": "elevenlabs_1", "1": "elevenlabs_1",
@@ -563,8 +564,8 @@ def parse_voice_command(text: str) -> str | None:
     if not any(k in t for k in ("awaaz", "awaz", "voice", "bolo", "bolna",
                                 "lagao", "laga do", "badal", "change")):
         return None
-    if "love" in t or "female" in t or "ladki" in t or "swara" in t:
-        return "love_female"
+    if "zeno" in t or "female" in t or "ladki" in t or "swara" in t:
+        return "zeno_female"
     if "ultron" in t:
         return "ultron"
     if re.search(r"voice\s*(1|one)\b", t) or "pehli" in t:
@@ -580,7 +581,7 @@ def parse_voice_command(text: str) -> str | None:
 def get_voice_choice(config: dict | None = None,
                      path: Path = CONFIG_PATH) -> str:
     cfg = config if config is not None else _load_config(path)
-    return normalise_voice_choice(cfg.get("voice_choice")) or "love_female"
+    return normalise_voice_choice(cfg.get("voice_choice")) or "zeno_female"
 
 
 def should_route_via_tts(config: dict | None = None,
@@ -624,7 +625,7 @@ def set_voice(name, path: Path = CONFIG_PATH) -> dict:
     choice = normalise_voice_choice(name) or parse_voice_command(str(name))
     if choice is None:
         return {"ok": False, "voice_choice": get_voice_choice(path=path),
-                "message": "Kaun si awaaz lagau sir? Love, Ultron, Voice 1, "
+                "message": "Kaun si awaaz lagau sir? Zeno, Ultron, Voice 1, "
                            "Voice 2, ya Default Male boliye."}
     _save_config_key("voice_choice", choice, path)
     label = VOICE_LABELS[choice]
@@ -792,8 +793,8 @@ class VoiceRouter:
         return self._config if self._config is not None else _load_config(self._path)
 
     def _engine_for(self, choice: str, cfg: dict):
-        if choice == "love_female":
-            engine = EdgeTTSEngine(LOVE_EDGE_VOICE, rate="-8%", pitch="+4Hz",
+        if choice == "zeno_female":
+            engine = EdgeTTSEngine(ZENO_EDGE_VOICE, rate="-8%", pitch="+4Hz",
                                    allow_female=True)
         elif choice == "ultron":
             if self._ultron is None:
@@ -840,9 +841,9 @@ class VoiceRouter:
                                          f"({e}) — male awaaz me bol raha hu.")
                         warned = True
                     if fallback is None:
-                        fallback = (EdgeTTSEngine(LOVE_EDGE_VOICE, rate="-8%",
+                        fallback = (EdgeTTSEngine(ZENO_EDGE_VOICE, rate="-8%",
                                                   pitch="+4Hz", allow_female=True)
-                                    if choice == "love_female"
+                                    if choice == "zeno_female"
                                     else EdgeTTSEngine(FALLBACK_EDGE_VOICE))
                         fallback.on_audio = self.on_audio
                     if self._stop.is_set():

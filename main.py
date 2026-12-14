@@ -1153,6 +1153,31 @@ class JarvisLive:
                 "jarvis ruko", "sunao mat", "bas karo"):
             self.interrupt()
             return
+        # Zeno / character switch — offline, API se pehle. "Zeno ko bulao",
+        # "Jarvis ko bulao", aur Zeno ki personality wali baatein (care,
+        # mood, jealous, gussa) core/zeno.py se yahin jawab paati hain.
+        try:
+            from core import character as _char
+            from core import zeno as _zeno
+            _who = _char.parse_switch(text)
+            if _who:
+                try:
+                    self.ui.switch_character(_who)
+                except Exception:
+                    _char.set_character(_who)
+                self.ui.write_log(
+                    f"SYS: {_char.character_name(_who)} aa gaya/gayi.")
+                return
+            if _char.get_character() == "female":
+                _zr = _zeno.reply(text)
+                if _zr:
+                    self.ui.write_log(f"Zeno: {_zr} [OFFLINE]")
+                    if self._loop and self.session:
+                        self.speak("Bilkul yahi line apni awaaz me bolo, "
+                                   f"kuch aur mat jodo: {_zr}")
+                    return
+        except Exception:
+            pass
         if not self._loop or not self.session:
             return
         # Respect wake-word sleep: a typed command must not be answered while
@@ -1302,7 +1327,9 @@ class JarvisLive:
         try:
             _cfg = json.loads(open(API_CONFIG_PATH, encoding="utf-8").read())
             if str(_cfg.get("character", "female")).strip().lower() != "male":
-                self._asst_name = (_cfg.get("female_name") or "Love").strip()
+                self._asst_name = (_cfg.get("female_name") or "Zeno").strip()
+                if self._asst_name.lower() == "love":  # purana default, migration
+                    self._asst_name = "Zeno"
             else:
                 self._asst_name = (_cfg.get("assistant_name") or "JARVIS").strip()
             _user_name = (_cfg.get("user_name") or "Mexo").strip()

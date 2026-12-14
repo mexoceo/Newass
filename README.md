@@ -1,14 +1,14 @@
-# Mexo JARVIS — PC Full (Love + JARVIS)
+# Mexo JARVIS — PC Full (Zeno + JARVIS)
 
-PC wala poora assistant. **App start hote hi female character "Love" pehle
-open hogi** — cyan holographic look, "love is speaking/thinking/listening",
+PC wala poora assistant. **App start hote hi female character "Zeno" pehle
+open hogi** — cyan holographic look, "zeno is speaking/thinking/listening",
 laal TERMINATE button, new/classic toggle. Switch button ya voice se
 "Jarvis ko bulao" bolne par male JARVIS/Ultron aa jayega. Dono ki memory
 alag hai.
 
 > Base code Mark-LIV JARVIS par hai (LICENSE file dekho — CC BY-NC 4.0,
 > FatihMakes; personal/non-commercial use ke liye). Naam har jagah Mexo
-> kar diya gaya hai, Love character aur uski memory alag se jodi gayi hai.
+> kar diya gaya hai, Zeno character aur uski memory alag se jodi gayi hai.
 
 ## Install (Windows / Mac / Linux)
 
@@ -18,7 +18,7 @@ alag hai.
    pip install -r requirements.txt
    ```
    Ya ek saath setup ke liye: `python setup.py`
-3. Chalao — pehli baar app khulte hi Love bolegi key dalne ko. Wahi screen
+3. Chalao — pehli baar app khulte hi Zeno bolegi key dalne ko. Wahi screen
    par apni **Gemini API key** paste karke INITIALISE dabao (free key
    aistudio.google.com/apikey se milti hai). Baad me key badalni ho to
    upar ⚙ drawer me **🔑 API KEY SETTINGS** button hai — wahan nayi key
@@ -30,20 +30,24 @@ alag hai.
    python main.py
    ```
 
-## Love (female) — pehle open hogi
+## Zeno (female) — pehle open hogi
+
+Uska dimaag alag file `core/zeno.py` me hai: love/care, emotional mood
+pehchanna, halki pyaari jealous, chhota gussa aur maan jana — sab
+offline, bina API ke. Wake phrase: "Hey Zeno", switch: "Zeno ko bulao".
 
 - Look: cyan holographic silhouette, lambe baal, scanline glow.
-- Awaaz: soft female Hindi (config me `"voice_choice": "love_female"`,
+- Awaaz: soft female Hindi (config me `"voice_choice": "zeno_female"`,
   Gemini Live voice `"voice_name": "Kore"`).
 - Naam badalna ho to `config/api_keys.json` me `"female_name"` badal do.
-- Care: "aaj bahut thak gaya hu", "udaas hu", "good night" — Love care se
+- Care: "aaj bahut thak gaya hu", "udaas hu", "good night" — Zeno care se
   jawab degi aur mood apni memory me note karegi.
 - Upar **⇄ JARVIS** button se male par switch; **classic** se purana HUD;
   **TERMINATE** se baat-cheet roko.
 
 ## Memory files (alag-alag)
 
-- `memory/female_memory.json` — Love ki yaad (care, mood, pasand)
+- `memory/female_memory.json` — Zeno ki yaad (care, mood, pasand)
 - `memory/male_memory.json` — JARVIS ki yaad (kaam wali baatein)
 - `memory/long_term.json` — common long-term memory
 - Password/OTP/API key kabhi memory me save nahi hota.
@@ -60,9 +64,9 @@ feature saaf message dega, poora app crash nahi hoga.
 
 ```json
 "character": "female",
-"female_name": "Love",
+"female_name": "Zeno",
 "male_name": "JARVIS",
-"voice_choice": "love_female",
+"voice_choice": "zeno_female",
 "voice_name": "Kore",
 "user_name": "Mexo"
 ```
