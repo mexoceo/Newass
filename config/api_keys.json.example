@@ -1,0 +1,20 @@
+{
+  "gemini_api_key": "",
+  "elevenlabs_api_key": "",
+  "os_system": "windows",
+  "input_device": "",
+  "output_device": "",
+  "camera_index": 0,
+  "wake_word_enabled": true,
+  "hud_style": "face",
+  "push_to_talk_enabled": true,
+  "barge_in_enabled": true,
+  "barge_in_sensitivity": "high",
+  "assistant_name": "JARVIS",
+  "user_name": "Mexo",
+  "character": "female",
+  "female_name": "Love",
+  "male_name": "JARVIS",
+  "voice_choice": "love_female",
+  "voice_name": "Kore"
+}
