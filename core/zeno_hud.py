@@ -8,6 +8,13 @@ new/classic toggle aur JARVIS switch button.
 from __future__ import annotations
 
 import math
+import time
+from collections import deque
+
+try:
+    from core.lipsync import LipSync, fallback as _lip_fallback
+except Exception:  # seedha chalao to bhi kaam kare
+    from lipsync import LipSync, fallback as _lip_fallback
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
@@ -16,11 +23,21 @@ from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
                              QSizePolicy, QVBoxLayout, QWidget)
 
 
+# Image (760x828) me honth ki jagah — preview se naapi hui
+MOUTH_X, MOUTH_Y, MOUTH_W = 0.500, 0.733, 0.128
+
+
 class _Silhouette(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state = "LISTENING"
         self._t = 0.0
+        # Lip-sync: asal audio frames (Gemini Live) ya text timeline (TTS)
+        self._visemes = None          # (frames, t0, hop)
+        self._lip_queue = deque()
+        self._lip_current = None
+        self._mouth_open = 0.0
+        self._mouth_wide = 0.0
         _img = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zeno.jpg")
         self._pix = QPixmap(_img) if os.path.exists(_img) else None
         self.setMinimumSize(220, 240)  # center panel min window par ~332 chaura hota hai; 320 min se clip hota tha
@@ -31,6 +48,119 @@ class _Silhouette(QWidget):
     def _tick(self):
         self._t += 0.05
         self.update()
+
+    # ---------- lip-sync ----------
+    def push_visemes(self, frames, hop, at):
+        """Asal awaaz ke (level, openness, width) frames, awaaz ke samay par."""
+        try:
+            if not frames:
+                return
+            hop = max(1e-3, float(hop)); at = float(at)
+            new = list(frames)
+            cur = self._visemes
+            if cur is not None:
+                old, t0, ohop = cur
+                if abs(ohop - hop) < 1e-6:
+                    i = int(round((at - t0) / hop))
+                    if 0 <= i <= len(old) + 1:
+                        merged = old[:i] + new
+                        played = int((time.time() - t0) / hop) - 2
+                        if played > 60:
+                            merged = merged[played:]
+                            t0 += played * hop
+                        self._visemes = (merged, t0, hop)
+                        return
+            self._visemes = (new, at, hop)
+        except Exception:
+            pass
+
+    def speak_text(self, text):
+        """TTS route: bole jaane wale text se lips chalao (queue me)."""
+        if not text or not str(text).strip():
+            return
+        self._lip_queue.append(LipSync(str(text)))
+        if self._lip_current is None:
+            self._lip_current = self._lip_queue.popleft()
+            self._lip_current.start(time.time() + 0.14)
+
+    def clear_lips(self):
+        self._visemes = None
+        self._lip_queue.clear()
+        self._lip_current = None
+
+    def _mouth_target(self):
+        if self.state != "SPEAKING":
+            return (0.0, 0.0)
+        now = time.time()
+        sched = self._visemes
+        if sched is not None:
+            frames, t0, hop = sched
+            i = int((now - t0) / hop)
+            if 0 <= i < len(frames):
+                _lvl, o, w = frames[i]
+                return (max(0.0, min(1.0, o)), max(-1.0, min(1.0, w)))
+            if i >= len(frames):
+                self._visemes = None
+        if self._lip_current is not None:
+            if now - (self._lip_current._start or now) > self._lip_current.total + 0.4:
+                # Line khatm: agli line, nahi to shaant
+                self._lip_current = self._lip_queue.popleft() if self._lip_queue else None
+                if self._lip_current is not None:
+                    self._lip_current.start(now + 0.06)
+                else:
+                    return _lip_fallback(now)
+            if self._lip_current is not None:
+                return self._lip_current.sample(now)
+        return _lip_fallback(now)
+
+    def _draw_mouth(self, p, dx, dy, dw, dh):
+        """Honth par munh overlay; band haalat me asal honth hi dikhte hain."""
+        t_open, t_wide = self._mouth_target()
+        k = 0.55 if t_open > self._mouth_open else 0.42
+        self._mouth_open += (t_open - self._mouth_open) * k
+        self._mouth_wide += (t_wide - self._mouth_wide) * 0.45
+        o = max(0.0, min(0.88, self._mouth_open))
+        if o < 0.03:
+            return
+        mx, my = dx + MOUTH_X * dw, dy + MOUTH_Y * dh
+        mw = MOUTH_W * dw * (1 + 0.22 * self._mouth_wide)
+        ch = mw * 0.40 * o
+        p.setPen(Qt.PenStyle.NoPen)
+        # asal honth halke dhako
+        p.setBrush(QColor(150, 205, 230, int(150 * min(1.0, o * 1.7))))
+        p.drawEllipse(int(mx - mw * 0.58), int(my - mw * 0.20),
+                      int(mw * 1.16), int(mw * 0.54))
+        # munh ke andar
+        cavity = QPainterPath()
+        cavity.moveTo(mx - mw / 2, my)
+        cavity.quadTo(mx, my - ch * 0.44, mx + mw / 2, my)
+        cavity.quadTo(mx, my + ch * 1.9, mx - mw / 2, my)
+        cavity.closeSubpath()
+        p.setBrush(QColor(3, 18, 32, 242))
+        p.drawPath(cavity)
+        if o > 0.42:  # jeebh ki jhalak
+            th = ch * 0.34
+            p.setBrush(QColor(165, 95, 125, 85))
+            p.drawEllipse(int(mx - mw * 0.30), int(my + ch * 0.95 - th),
+                          int(mw * 0.60), int(th * 1.4))
+        if o > 0.22:  # daant ki patti
+            th = min(ch * 0.30, mw * 0.10)
+            p.setBrush(QColor(225, 248, 255, 185))
+            p.drawEllipse(int(mx - mw * 0.34), int(my - ch * 0.16),
+                          int(mw * 0.68), int(th))
+        # honth ki rekhaein
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        pen_w = max(1.6, mw * 0.022)
+        p.setPen(QPen(QColor(255, 190, 205, 190), pen_w))
+        upper = QPainterPath()
+        upper.moveTo(mx - mw / 2, my)
+        upper.quadTo(mx, my - ch * 0.44 - 1, mx + mw / 2, my)
+        p.drawPath(upper)
+        p.setPen(QPen(QColor(255, 170, 195, 175), pen_w))
+        lower = QPainterPath()
+        lower.moveTo(mx - mw / 2, my)
+        lower.quadTo(mx, my + ch * 1.9 + 1, mx + mw / 2, my)
+        p.drawPath(lower)
 
     def paintEvent(self, _ev):
         p = QPainter(self)
@@ -49,6 +179,7 @@ class _Silhouette(QWidget):
                 p.setOpacity(0.88 + 0.12 * abs(math.sin(self._t * 6)))
             p.drawPixmap(int(dx), int(dy), int(dw), int(dh), self._pix)
             p.setOpacity(1.0)
+            self._draw_mouth(p, dx, dy, dw, dh)
             # scanlines + particles upar
             p.setPen(QPen(QColor(0, 210, 255, 24), 1))
             for y in range(0, h, 5):
@@ -194,9 +325,17 @@ class ZenoHud(QWidget):
         bottom.addWidget(term); bottom.addWidget(mic); bottom.addStretch()
         lay.addLayout(bottom)
 
+    def push_visemes(self, frames, hop, at):
+        self._face.push_visemes(frames, hop, at)
+
+    def speak_text(self, text):
+        self._face.speak_text(text)
+
     def set_state(self, state: str):
         s = (state or "").strip().upper()
         self._face.state = s
+        if s != "SPEAKING":
+            self._face.clear_lips()   # bolna band: lips band, shaant chehra
         verb = {"SPEAKING": "is speaking", "THINKING": "is thinking",
                 "LISTENING": "is listening"}.get(s, "is here")
         self._status.setText(f"● {self._name.lower()} {verb}")

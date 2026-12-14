@@ -1993,6 +1993,7 @@ class JarvisLive:
                                     from core.tts import should_route_via_tts, get_voice_router
                                     if should_route_via_tts():
                                         self.set_speaking(True)
+                                        self.ui.speak_text(txt)  # Zeno lips text ke hisaab se
                                         get_voice_router(on_audio=self._echo.note_output).feed_transcript(txt)
                                 except Exception as _ve:
                                     print(f"[Voice] router error: {_ve}")

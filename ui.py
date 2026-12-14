@@ -3129,6 +3129,7 @@ class RemoteKeyOverlay(QWidget):
 class MainWindow(QMainWindow):
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
+    _speak_text_sig = pyqtSignal(str)   # Zeno lip-sync: bola jaane wala text
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
     _camera_sig     = pyqtSignal(bytes)      # show camera frame preview (small overlay)
@@ -3307,6 +3308,7 @@ class MainWindow(QMainWindow):
 
         self._log_sig.connect(self._log.append_log)
         self._state_sig.connect(self._apply_state)
+        self._speak_text_sig.connect(self._apply_speak_text)
         self._content_sig.connect(self._show_content)
         self._reconfig_sig.connect(self._show_setup)
         self._camera_sig.connect(self._show_camera_frame)
@@ -5412,6 +5414,10 @@ class MainWindow(QMainWindow):
         if self.on_text_command:
             threading.Thread(target=self.on_text_command, args=(txt,), daemon=True).start()
 
+    def _apply_speak_text(self, text: str):
+        if getattr(self, "_zeno_hud", None) is not None:
+            self._zeno_hud.speak_text(text)
+
     def _apply_state(self, state: str):
         self.hud.state    = state
         self.hud.speaking = (state == "SPEAKING")
@@ -5678,12 +5684,25 @@ class JarvisUI:
             self._win.hud.push_visemes(frames, hop, at)
         except Exception:
             pass
+        try:
+            # Zeno ke lips bhi asal awaaz se chalein
+            if getattr(self._win, "_zeno_hud", None) is not None:
+                self._win._zeno_hud.push_visemes(frames, hop, at)
+        except Exception:
+            pass
 
     def notify_phone_connected(self) -> None:
         self._win.notify_phone_connected()
 
     def set_state(self, state: str):
         self._win._state_sig.emit(state)
+
+    def speak_text(self, text: str):
+        """Thread-safe: Zeno ke lips is text ke hisaab se chalao (TTS route)."""
+        try:
+            self._win._speak_text_sig.emit(str(text or ""))
+        except Exception:
+            pass
 
     def write_log(self, text: str):
         self._win._log_sig.emit(text)
