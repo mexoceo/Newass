@@ -10,7 +10,8 @@ from __future__ import annotations
 import math
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+import os
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
                              QSizePolicy, QVBoxLayout, QWidget)
 
@@ -20,6 +21,8 @@ class _Silhouette(QWidget):
         super().__init__(parent)
         self.state = "LISTENING"
         self._t = 0.0
+        _img = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zeno.jpg")
+        self._pix = QPixmap(_img) if os.path.exists(_img) else None
         self.setMinimumSize(220, 240)  # center panel min window par ~332 chaura hota hai; 320 min se clip hota tha
         tmr = QTimer(self)
         tmr.timeout.connect(self._tick)
@@ -34,6 +37,37 @@ class _Silhouette(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
         p.fillRect(self.rect(), QColor("#010a14"))
+        if self._pix is not None and not self._pix.isNull():
+            # Asal Zeno image: center-crop, chehra upar-center
+            breathe_i = math.sin(self._t * 1.4) * 3
+            pw, ph = self._pix.width(), self._pix.height()
+            scale = w / pw * 1.02
+            if ph * scale < h: scale = h / ph
+            dw, dh = pw * scale, ph * scale
+            dx, dy = (w - dw) / 2, -(dh - h) * 0.85 + breathe_i
+            if self.state == "SPEAKING":
+                p.setOpacity(0.88 + 0.12 * abs(math.sin(self._t * 6)))
+            p.drawPixmap(int(dx), int(dy), int(dw), int(dh), self._pix)
+            p.setOpacity(1.0)
+            # scanlines + particles upar
+            p.setPen(QPen(QColor(0, 210, 255, 24), 1))
+            for y in range(0, h, 5):
+                p.drawLine(0, y, w, y)
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(22):
+                x = (i * 67 + int(self._t * 14)) % max(w, 1)
+                y = (i * 41 + int(math.sin(self._t + i) * 8)) % max(h, 1)
+                p.setBrush(QColor(160, 240, 255, 90))
+                p.drawEllipse(x, y, 2, 2)
+            if self.state == "LISTENING":
+                p.setPen(QPen(QColor(64, 224, 255, 200), 3))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                r = int(min(w, h) * 0.36)
+                start = int((self._t * 90) % 360) * 16
+                p.drawArc(int(w/2-r), int(h*0.44-r), 2*r, 2*r, start, 100*16)
+                p.drawArc(int(w/2-r), int(h*0.44-r), 2*r, 2*r, start+180*16, 100*16)
+            p.end()
+            return
         cx, cy = w / 2, h * 0.46
         breathe = math.sin(self._t * 1.6) * 4
         pulse = 1.0 + (0.05 * math.sin(self._t * 7) if self.state == "SPEAKING" else 0)
