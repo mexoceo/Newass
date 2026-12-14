@@ -71,6 +71,11 @@ import time
 import threading
 from pathlib import Path
 
+try:
+    from core import api_budget
+except Exception:  # direct import (tests)
+    import api_budget  # type: ignore
+
 if getattr(sys, "frozen", False):
     _BASE = Path(sys.executable).parent
 else:
@@ -115,11 +120,11 @@ LIVE = "live"
 
 _LADDERS = {
     FAST: (LIVE, "gemini-2.5-flash-lite", "gemini-2.5-flash"),
-    SMART: (LIVE, "gemini-2.5-flash", "gemini-2.5-flash-lite"),
+    SMART: (LIVE, "gemini-2.5-flash-lite", "gemini-2.5-flash"),
     # Grounded search needs response.candidates[...].grounding_metadata, which a
     # Live turn does not produce. REST only, and it says so rather than silently
     # returning an answer with no sources behind it.
-    SEARCH: ("gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"),
+    SEARCH: ("gemini-2.5-flash-lite", "gemini-2.5-flash"),
 }
 
 # The Live model to use for one-shot calls. main.py owns the real one; this is
@@ -384,11 +389,17 @@ def call(contents, tier: str = FAST, config=None,
     if not resolved_key:
         print("[Gemini] no Gemini API key is configured")
         return None
+    if api_budget.quota_blocked():
+        # Limit band hai: request bhejna hi nahi, offline chalega.
+        print("[Gemini] " + api_budget.QUOTA_MESSAGE)
+        return None
 
     cl = None
-    tried = [m for m in ladder if not _cooling(m)] or list(ladder)
+    # Ek kaam = zyada se zyada 2 koshish (pehla + ek fallback).
+    tried = ([m for m in ladder if not _cooling(m)] or list(ladder))[:2]
     for model in tried:
         try:
+            api_budget.count_request("live" if model == LIVE else "jawab")
             if model == LIVE:
                 reply = _live_call(contents, config, timeout_ms, resolved_key)
                 if reply is not None:
@@ -402,10 +413,11 @@ def call(contents, tier: str = FAST, config=None,
             return cl.models.generate_content(**kwargs)
         except Exception as e:
             msg = str(e)
-            if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+            if api_budget.is_quota_error(msg):
                 _cool(model)
-                print(f"[Gemini] {model}: out of quota — skipping it for "
-                      f"{_COOLDOWN_SECONDS // 60} minutes")
+                api_budget.mark_quota()
+                print("[Gemini] " + api_budget.QUOTA_MESSAGE)
+                return None  # 429 par agla model bhi nahi — limit bachegi
             else:
                 print(f"[Gemini] {model}: {type(e).__name__}: {msg[:140]}")
     return None

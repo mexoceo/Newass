@@ -84,6 +84,7 @@ from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
+from core                      import api_budget
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
 from core.barge_in             import BargeInDetector
@@ -2759,6 +2760,7 @@ class JarvisLive:
                     http_options={"api_version": "v1alpha" if self._enhanced_live else "v1beta"}
                 )
 
+                api_budget.count_request("live")
                 async with (
                     client.aio.live.connect(model=LIVE_MODEL, config=config) as session,
                     _TaskGroup() as tg,
@@ -2945,13 +2947,32 @@ class JarvisLive:
                     self._conn_delay = 0.0
                     continue
 
+                # v8.12: limit khatm (429) par reconnect loop BAND.
+                # Pehle har minute dobara connect hota tha aur limit
+                # aur khaati thi. Ab 1 ghanta chup, offline kaam chalega.
+                if api_budget.is_quota_error(err_str):
+                    api_budget.mark_quota()
+                    self.ui.write_log("SYS: " + api_budget.QUOTA_MESSAGE)
+                    self.ui.set_state("SLEEPING")
+                    self._conn_attempt = 0
+                    self._conn_delay = float(
+                        api_budget.QUOTA_COOLDOWN_SECONDS)
+                    if self._awake:
+                        self._preserve_awake = True
+                    # finally ke baad wala sleep _conn_delay use karega
+                    err_str = err_str  # neeche backoff na lage isliye
+                    # generic backoff skip karne ke liye flag:
+                    self._quota_sleep = True
+                else:
+                    self._quota_sleep = False
                 # Har failure par exponential backoff (1,2,4,...60s) —
                 # pehle sirf network error backoff karta tha, baaki har 3s
                 # me API ko hammer karte the. Status imaandari se UI par.
                 if self._awake:
                     self._preserve_awake = True
-                self._conn_delay = _backoff_delay(self._conn_attempt)
-                self._conn_attempt += 1
+                if not getattr(self, "_quota_sleep", False):
+                    self._conn_delay = _backoff_delay(self._conn_attempt)
+                    self._conn_attempt += 1
                 is_net_err = any(k in err_str for k in (
                     "TimeoutError", "timed out", "getaddrinfo", "CancelledError",
                     "ConnectionRefusedError", "OSError", "Cannot connect",
@@ -2959,7 +2980,9 @@ class JarvisLive:
                 ))
                 _delay_txt = (f"{self._conn_delay:.0f}s" if
                               self._conn_delay >= 1 else "turant")
-                if is_net_err:
+                if getattr(self, "_quota_sleep", False):
+                    pass  # quota wala message upar ja chuka
+                elif is_net_err:
                     self.ui.write_log(
                         f"NET: Connection gir gaya — {_delay_txt} me khud "
                         f"dobara judunga (koshish #{self._conn_attempt}). "
