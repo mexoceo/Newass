@@ -13,18 +13,19 @@ from collections import deque
 
 try:
     from core.lipsync import LipSync, fallback as _lip_fallback
+    from core import mouthwarp
 except Exception:  # seedha chalao to bhi kaam kare
     from lipsync import LipSync, fallback as _lip_fallback
+    import mouthwarp
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 import os
 from PyQt6.QtWidgets import (QHBoxLayout, QLabel, QPushButton,
                              QSizePolicy, QVBoxLayout, QWidget)
 
 
-# Image (760x828) me honth ki jagah — preview se naapi hui
-MOUTH_X, MOUTH_Y, MOUTH_W = 0.500, 0.733, 0.128
+# Asal honth ki naap core/mouthwarp.py me hai (grid se naapi hui)
 
 
 class _Silhouette(QWidget):
@@ -114,53 +115,58 @@ class _Silhouette(QWidget):
         return _lip_fallback(now)
 
     def _draw_mouth(self, p, dx, dy, dw, dh):
-        """Honth par munh overlay; band haalat me asal honth hi dikhte hain."""
+        """Asal honth hi hilte hain: neeche-honth/jabde ke asal pixels
+        grid cells me warp hokar neeche jate hain, beech me halka andhera
+        munh khulta hai. Alag lip/overlay nahi; band me asal image."""
         t_open, t_wide = self._mouth_target()
         k = 0.55 if t_open > self._mouth_open else 0.42
         self._mouth_open += (t_open - self._mouth_open) * k
         self._mouth_wide += (t_wide - self._mouth_wide) * 0.45
         o = max(0.0, min(0.88, self._mouth_open))
-        if o < 0.03:
+        if o < 0.03 or self._pix is None:
             return
-        mx, my = dx + MOUTH_X * dw, dy + MOUTH_Y * dh
-        mw = MOUTH_W * dw * (1 + 0.22 * self._mouth_wide)
-        ch = mw * 0.40 * o
-        p.setPen(Qt.PenStyle.NoPen)
-        # asal honth halke dhako
-        p.setBrush(QColor(150, 205, 230, int(150 * min(1.0, o * 1.7))))
-        p.drawEllipse(int(mx - mw * 0.58), int(my - mw * 0.20),
-                      int(mw * 1.16), int(mw * 0.54))
-        # munh ke andar
+        mx = dx + mouthwarp.MOUTH_X * dw
+        seam = dy + mouthwarp.SEAM_Y * dh
+        mw = mouthwarp.MOUTH_W * dw
+        drop = o * mouthwarp.MAX_DROP * dh
+        # munh ke andar ka andhera — sirf asal honthon ke beech
+        half = mw * 0.405 * (1 + 0.08 * self._mouth_wide)
         cavity = QPainterPath()
-        cavity.moveTo(mx - mw / 2, my)
-        cavity.quadTo(mx, my - ch * 0.44, mx + mw / 2, my)
-        cavity.quadTo(mx, my + ch * 1.9, mx - mw / 2, my)
+        for i in range(25):
+            t = i / 24
+            x = mx - half + 2 * half * t
+            y = seam - (1 - math.sin(math.pi * t)) * 0.007 * dh
+            cavity.moveTo(x, y) if i == 0 else cavity.lineTo(x, y)
+        for i in range(24, -1, -1):
+            t = i / 24
+            x = mx - half + 2 * half * t
+            y = seam + drop * 0.92 * (math.sin(math.pi * t) ** 0.75)
+            cavity.lineTo(x, y)
         cavity.closeSubpath()
-        p.setBrush(QColor(3, 18, 32, 242))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(8, 30, 44, 200))
         p.drawPath(cavity)
-        if o > 0.42:  # jeebh ki jhalak
-            th = ch * 0.34
-            p.setBrush(QColor(165, 95, 125, 85))
-            p.drawEllipse(int(mx - mw * 0.30), int(my + ch * 0.95 - th),
-                          int(mw * 0.60), int(th * 1.4))
-        if o > 0.22:  # daant ki patti
-            th = min(ch * 0.30, mw * 0.10)
-            p.setBrush(QColor(225, 248, 255, 185))
-            p.drawEllipse(int(mx - mw * 0.34), int(my - ch * 0.16),
-                          int(mw * 0.68), int(th))
-        # honth ki rekhaein
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        pen_w = max(1.6, mw * 0.022)
-        p.setPen(QPen(QColor(255, 190, 205, 190), pen_w))
-        upper = QPainterPath()
-        upper.moveTo(mx - mw / 2, my)
-        upper.quadTo(mx, my - ch * 0.44 - 1, mx + mw / 2, my)
-        p.drawPath(upper)
-        p.setPen(QPen(QColor(255, 170, 195, 175), pen_w))
-        lower = QPainterPath()
-        lower.moveTo(mx - mw / 2, my)
-        lower.quadTo(mx, my + ch * 1.9 + 1, mx + mw / 2, my)
-        p.drawPath(lower)
+        # asal neeche-honth/jabde ke pixels warp karo (chhote grid cells)
+        bw, bh = self._pix.width(), self._pix.height()
+        step_x, step_y = 0.011, 0.005
+        fy = mouthwarp.SEAM_Y
+        while fy < 0.905:
+            fx = 0.30
+            while fx < 0.71:
+                cx_f, cy_f = fx + step_x / 2, fy + step_y / 2
+                ddy = mouthwarp.dy_frac(cx_f, cy_f, o) * dh
+                ddx = mouthwarp.dx_frac(cx_f, cy_f, self._mouth_wide) * dw
+                if abs(ddy) >= 0.15 or abs(ddx) >= 0.15:
+                    stretch = (mouthwarp.dy_frac(cx_f, fy + step_y, o)
+                               - mouthwarp.dy_frac(cx_f, fy, o)) * dh
+                    src = QRectF(fx * bw, fy * bh, step_x * bw + 1,
+                                 step_y * bh + 1)
+                    dst = QRectF(dx + fx * dw + ddx, dy + fy * dh + ddy,
+                                 step_x * dw + 1,
+                                 step_y * dh + stretch + 1)
+                    p.drawPixmap(dst, self._pix, src)
+                fx += step_x
+            fy += step_y
 
     def paintEvent(self, _ev):
         p = QPainter(self)
